@@ -1,0 +1,17 @@
+# Environments
+.env
+.venv
+venv/
+ENV/
+
+# Flask instance folder (contains DB and config)
+instance/
+
+# Python compiled files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# OS generated files
+.DS_Store
+Thumbs.db

@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مُدبِّر - Modabbir ERP</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Cairo', 'sans-serif'], },
+                    colors: {
+                        dark: '#121212', darker: '#0a0a0a',
+                        primary: '#10b981', secondary: '#34d399',
+                        surface: '#1e1e1e', danger: '#ef4444',
+                        blue_income: '#3b82f6'
+                    }
+                }
+            }
+        }
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- HTML2PDF kept as fallback but using native window.print for strict Arabic RTL -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <!-- SheetJS for Excel Exports -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+
+    <style>
+        /* Print Styles strictly for the ERP layout */
+        @media print {
+            body {
+                background: #fff !important;
+                color: #000 !important;
+                margin: 0;
+                padding: 0;
+            }
+
+            /* Hide the main dashboard completely */
+            body>header,
+            body>div.max-w-7xl {
+                display: none !important;
+            }
+
+            #reports_modal {
+                position: static !important;
+                background: none !important;
+                display: block !important;
+                width: 100% !important;
+            }
+
+            #reports_modal>div {
+                box-shadow: none !important;
+                border: none !important;
+                max-width: 100% !important;
+            }
+
+            /* Hide modal UI components */
+            #reports_modal .border-b,
+            #gen_report_form,
+            #reports_modal .border-t {
+                display: none !important;
+            }
+
+            #empty_placeholder {
+                display: none !important;
+            }
+
+            #modal_report_area {
+                padding: 0 !important;
+                background: transparent !important;
+            }
+
+            #exportable_report_wrapper {
+                display: block !important;
+                background: #fff !important;
+                border: none !important;
+                padding: 0 !important;
+                color: #000 !important;
+            }
+
+            h3#report_header_title {
+                color: #000 !important;
+            }
+
+            table {
+                border-collapse: collapse !important;
+                width: 100% !important;
+            }
+
+            th,
+            td {
+                border: 1px solid #000 !important;
+                background: transparent !important;
+                color: #000 !important;
+            }
+
+            /* Remove all text coloring in print for clean document */
+            .text-slate-500,
+            .text-slate-600,
+            .text-slate-800,
+            .text-slate-400,
+            .text-slate-900 {
+                color: #000 !important;
+            }
+
+            .text-red-400,
+            .text-blue-400,
+            .text-blue-500,
+            .text-red-500 {
+                color: #000 !important;
+                font-weight: bold !important;
+            }
+        }
+    </style>
+</head>
+
+<body class="min-h-screen p-4 md:p-8 relative mesh-bg">
+
+    <!-- ==================== Auth Screen ==================== -->
+    <div id="auth_screen">
+        <!-- Floating Particles -->
+        <div class="auth-particle"></div>
+        <div class="auth-particle"></div>
+        <div class="auth-particle"></div>
+        <div class="auth-particle"></div>
+        <div class="auth-particle"></div>
+        <div class="auth-particle"></div>
+
+        <div class="auth-card">
+            <h1>مُدبِّر</h1>
+            <p class="auth-subtitle">نظام إدارة مالية ذكي مدعوم بالذكاء الاصطناعي</p>
+
+            <!-- Tabs -->
+            <div class="auth-tabs">
+                <button class="auth-tab active" id="tab_login" onclick="switchAuthTab('login')">تسجيل الدخول</button>
+                <button class="auth-tab" id="tab_register" onclick="switchAuthTab('register')">إنشاء حساب</button>
+            </div>
+
+            <!-- Error / Success Messages -->
+            <div id="auth_message" class="auth-hidden"></div>
+
+            <!-- Login Form -->
+            <form id="login_form" onsubmit="handleLogin(event)">
+                <div class="auth-input-group">
+                    <label>البريد الإلكتروني</label>
+                    <input type="email" id="login_email" placeholder="example@email.com" required autocomplete="email">
+                </div>
+                <div class="auth-input-group">
+                    <label>كلمة المرور</label>
+                    <input type="password" id="login_password" placeholder="••••••••" required autocomplete="current-password">
+                </div>
+                <button type="submit" class="auth-submit-btn" id="login_btn">دخول</button>
+            </form>
+
+            <!-- Register Form -->
+            <form id="register_form" class="auth-hidden" onsubmit="handleRegister(event)">
+                <div class="auth-input-group">
+                    <label>الاسم الكامل</label>
+                    <input type="text" id="reg_name" placeholder="أدخل اسمك" required>
+                </div>
+                <div class="auth-input-group">
+                    <label>البريد الإلكتروني</label>
+                    <input type="email" id="reg_email" placeholder="example@email.com" required autocomplete="email">
+                </div>
+                <div class="auth-input-group">
+                    <label>كلمة المرور</label>
+                    <input type="password" id="reg_password" placeholder="6 أحرف على الأقل" required minlength="6" autocomplete="new-password">
+                </div>
+                <button type="submit" class="auth-submit-btn" id="register_btn">إنشاء الحساب</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== Dashboard (hidden until login) ==================== -->
+    <div id="dashboard_container" class="auth-hidden">
+
+    <header
+        class="mb-6 flex flex-col sm:flex-row justify-between items-center glass-panel p-4 rounded-2xl">
+        <h1 class="text-3xl font-bold ai-glow-text flex items-center gap-3">
+            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z">
+                </path>
+            </svg>
+            مُدبِّر (نظام المصروفات)
+        </h1>
+        <div class="flex items-center gap-3 mt-4 sm:mt-0">
+            <div class="user-greeting">
+                <span>مرحباً،</span>
+                <span class="user-name" id="header_user_name"></span>
+            </div>
+            <!-- Admin Panel Button (Hidden by default) -->
+            <button id="admin_panel_btn" onclick="showAdminPanel()"
+                class="hidden bg-purple-600 hover:bg-purple-700 text-slate-900 border border-purple-500 px-4 py-2 rounded-lg font-semibold transition flex items-center gap-2">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z">
+                    </path>
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M15 12a3 3 0 11-6 0 3 3 0 016 0z">
+                    </path>
+                </svg>
+                لوحة الإدارة
+            </button>
+            <a href="/pricing"
+                class="bg-white hover:bg-slate-200 text-slate-900 border border-slate-200 px-4 py-2 rounded-lg font-semibold transition flex items-center gap-2">
+                <svg class="w-5 h-5 text-yellow-400" fill="currentColor" viewBox="0 0 24 24"><path d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                الباقات
+            </a>
+            <button onclick="document.getElementById('reports_modal').classList.remove('hidden')"
+                class="bg-white hover:bg-slate-200 text-slate-900 border border-primary px-4 py-2 rounded-lg font-semibold transition flex items-center gap-2">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
+                    </path>
+                </svg>
+                أرشيف التقارير
+            </button>
+            <button onclick="handleLogout()" class="logout-btn">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path></svg>
+                خروج
+            </button>
+        </div>
+    </header>
+
+    <div class="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <main class="space-y-6">
+            <div class="glass-card rounded-2xl p-6 shadow-lg relative">
+                <div class="flex justify-between items-start mb-6">
+                    <div>
+                        <h2 class="text-xl text-slate-500 mb-2">الرصيد الإجمالي</h2>
+                        <div class="text-3xl sm:text-5xl font-bold text-slate-900 relative z-10" id="total_balance">
+                            0.00 <span class="text-xl sm:text-2xl text-primary">رس</span>
+                        </div>
+                    </div>
+                    <div class="chart-container w-32 h-32">
+                        <canvas id="financeChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="glass-card rounded-xl p-4 z-10">
+                        <div class="flex items-center gap-2 text-blue-500 mb-2">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path>
+                            </svg>
+                            <span>الإيرادات</span>
+                        </div>
+                        <div class="text-2xl font-bold text-slate-900 relative z-10" id="total_income">0.00</div>
+                    </div>
+                    <div class="glass-card rounded-xl p-4 z-10">
+                        <div class="flex items-center gap-2 text-green-500 mb-2">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6"></path>
+                            </svg>
+                            <span>المصروفات</span>
+                        </div>
+                        <div class="text-2xl font-bold text-slate-900 relative z-10" id="total_expense">0.00</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl p-6 shadow-lg border border-slate-200">
+                <div class="flex flex-col sm:flex-row justify-between items-center mb-4 gap-4">
+                    <h3 class="text-lg font-semibold text-slate-900">العمليات (بالريال)</h3>
+                    <div
+                        class="flex text-sm bg-slate-100 rounded-lg p-1 border border-slate-200 overflow-x-auto w-full sm:w-auto">
+                        <button onclick="window.setFilter('all', this)"
+                            class="filter-btn active px-3 py-1 rounded">الكل</button>
+                        <button onclick="window.setFilter('day', this)"
+                            class="filter-btn px-3 py-1 rounded w-max">اليوم</button>
+                        <button onclick="window.setFilter('week', this)"
+                            class="filter-btn px-3 py-1 rounded w-max">الأسبوع</button>
+                        <button onclick="window.setFilter('month', this)"
+                            class="filter-btn px-3 py-1 rounded w-max">الشهر</button>
+                    </div>
+                </div>
+                <div class="space-y-3 max-h-60 overflow-y-auto chat-box pr-2" id="transactions_list">
+                </div>
+            </div>
+        </main>
+
+        <aside
+            class="flex flex-col glass-panel rounded-2xl shadow-lg h-[600px] overflow-hidden relative">
+            <div class="bg-slate-100 p-4 border-b border-slate-200 flex justify-between items-center">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 bg-primary/20 rounded-full flex items-center justify-center animate-pulse">
+                        <svg class="w-6 h-6 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z">
+                            </path>
+                        </svg>
+                    </div>
+                    <div>
+                        <h2 class="text-lg font-bold text-slate-900">المساعد المالي</h2>
+                        <p class="text-xs text-slate-500">مستعد لتوليد التقارير وتسجيل المصروفات</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <!-- Usage Counter Badge -->
+                    <div id="usage_badge" class="hidden flex items-center gap-1.5 bg-white border border-slate-200 rounded-full px-3 py-1.5 text-xs">
+                        <svg class="w-3.5 h-3.5 text-yellow-400" fill="currentColor" viewBox="0 0 24 24"><path d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                        <span id="usage_text" class="text-slate-600 font-semibold"></span>
+                    </div>
+                    <button onclick="clearChatHistory()" title="مسح الدردشة"
+                        class="text-slate-500 hover:text-danger bg-white hover:bg-slate-100 p-2 rounded-full border border-slate-200 transition">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16">
+                            </path>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Chat Sessions UI -->
+            <div class="bg-white border-b border-slate-200 p-3 flex flex-col gap-3">
+                <button onclick="createNewSession()" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2 rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8l-8 8-8-8"></path></svg>
+                    محادثة جديدة
+                </button>
+                <div id="chatSessionsList" class="flex overflow-x-auto gap-2 pb-1 snap-x scrollbar-thin scrollbar-thumb-gray-700 scrollbar-track-transparent">
+                    <!-- Sessions populated here via JS -->
+                </div>
+            </div>
+
+            <div class="flex-1 p-4 pb-20 overflow-y-auto chat-box flex flex-col gap-4" id="chat_messages">
+                <div
+                    class="self-start w-max max-w-[80%] bg-slate-100 text-slate-800 p-3 rounded-2xl rounded-tr-none border border-slate-200 font-semibold mb-2 shadow-sm">
+                    مرحبا بك في "مُدبِّر"
+                </div>
+            </div>
+
+            <!-- Loading Container for LLM Uploads -->
+            <div id="ai_loading_container" class="hidden absolute bottom-24 left-1/2 -translate-x-1/2 flex-col items-center justify-center p-4 bg-slate-100/80 backdrop-blur-md border border-slate-200 rounded-2xl z-30 shadow-2xl">
+                <div class="w-8 h-8 border-4 border-gray-600 border-t-primary rounded-full animate-spin mb-3"></div>
+                <span id="ai_loading_text" class="text-sm text-primary font-bold animate-pulse text-center">جاري قراءة كشف الحساب...</span>
+            </div>
+
+            <form id="chat_form" class="floating-input-bar flex gap-2 items-center">
+                <!-- File input hidden -->
+                <input type="file" id="chat_file_input" accept=".pdf,.csv,.xlsx" class="hidden">
+                
+                <!-- Paperclip Button -->
+                <button type="button" id="chat_attach_btn" onclick="document.getElementById('chat_file_input').click()"
+                    class="magnetic text-slate-500 hover:text-slate-900 p-2 rounded-full transition flex items-center justify-center">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"></path></svg>
+                </button>
+                
+                <div class="flex-1 relative">
+                    <textarea id="chat_input" rows="1"
+                        class="w-full bg-transparent text-slate-900 px-2 py-2 focus:outline-none resize-none placeholder-gray-500 font-medium"
+                        style="min-height: 24px; max-height: 120px;" placeholder="اسأل مُدبِّر أو أرفق كشف حساب..."
+                        autocomplete="off"></textarea>
+                        
+                    <!-- File indicator -->
+                    <div id="file_indicator" class="absolute bottom-full right-0 mb-4 hidden bg-primary/20 text-primary text-xs px-3 py-1.5 rounded-lg border border-primary/50 flex items-center gap-2 shadow-lg glass-panel">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"></path></svg>
+                        <span id="file_name_display" class="font-bold"></span>
+                        <button type="button" onclick="clearFileInput()" class="hover:text-red-400 mr-2 bg-slate-100/50 p-1 rounded-full magnetic">
+                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- Mic Button -->
+                <button type="button" id="mic_btn"
+                    class="magnetic text-slate-500 hover:text-slate-900 p-2 rounded-full transition flex items-center justify-center"
+                    title="تحدث للتسجيل">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"></path>
+                    </svg>
+                </button>
+
+                <!-- Send Button -->
+                <button type="submit" id="send_btn"
+                    class="magnetic bg-primary hover:bg-secondary text-white font-bold rounded-full w-10 h-10 flex items-center justify-center transition shadow-lg">
+                    <svg id="btn_icon" class="w-5 h-5 -ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path>
+                    </svg>
+                    <svg id="btn_spinner" class="w-5 h-5 animate-spin hidden" xmlns="http://www.w3.org/2000/svg"
+                        fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4">
+                        </circle>
+                        <path class="opacity-75" fill="currentColor"
+                            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z">
+                        </path>
+                    </svg>
+                </button>
+            </form>
+        </aside>
+
+        <!-- Upgrade to Pro Modal -->
+        <div id="upgrade_modal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[60] hidden flex items-center justify-center p-4">
+            <div class="auth-card" style="max-width:420px; animation: fadeSlideUp 0.5s ease-out; width: 100%;">
+                <div class="text-center mb-4">
+                    <div class="w-16 h-16 mx-auto mb-3 bg-yellow-500/20 rounded-full flex items-center justify-center">
+                        <svg class="w-8 h-8 text-yellow-400" fill="currentColor" viewBox="0 0 24 24"><path d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                    </div>
+                    <h2 class="text-xl font-bold text-slate-900" id="upgrade_modal_title">ترقية الباقة</h2>
+                    <p class="text-slate-500 text-sm mt-1" id="upgrade_modal_desc">اختر الباقة المناسبة لاحتياجاتك</p>
+                </div>
+                
+                <div id="plans_container" class="space-y-3 max-h-[60vh] overflow-y-auto mb-4 pr-2">
+                    <!-- Plans injected dynamically here -->
+                    <div class="text-center text-slate-500 py-4">جاري تحميل الباقات...</div>
+                </div>
+
+                <button onclick="document.getElementById('upgrade_modal').classList.add('hidden')" class="w-full py-2 bg-slate-200 hover:bg-slate-300 text-slate-900 rounded-xl transition border border-slate-200">إغلاق</button>
+            </div>
+        </div>
+        
+        <!-- Edit Transaction Modal -->
+        <div id="editTransactionModal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[60] hidden flex items-center justify-center p-4">
+            <div class="auth-card" style="max-width:420px; animation: fadeSlideUp 0.3s ease-out; width: 100%;">
+                <div class="flex justify-between items-center mb-6 border-b border-slate-200 pb-4">
+                    <h2 class="text-xl font-bold text-blue-400 flex items-center gap-2">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+                        تعديل العملية
+                    </h2>
+                    <button type="button" onclick="document.getElementById('editTransactionModal').classList.add('hidden')" class="text-slate-500 hover:text-slate-900 p-2 transition">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                    </button>
+                </div>
+                
+                <form id="edit_tx_form">
+                    <input type="hidden" id="edit_tx_id">
+                    
+                    <div class="mb-4">
+                        <label class="block text-sm text-slate-500 mb-1 font-semibold">المبلغ</label>
+                        <input type="number" id="edit_tx_amount" step="0.01" required class="w-full bg-slate-50 text-slate-900 rounded-lg p-3 border border-slate-200 outline-none focus:border-blue-500 transition">
+                    </div>
+                    
+                    <div class="mb-4">
+                        <label class="block text-sm text-slate-500 mb-1 font-semibold">التاريخ</label>
+                        <input type="date" id="edit_tx_date" required class="w-full bg-slate-50 text-slate-900 rounded-lg p-3 border border-slate-200 outline-none focus:border-blue-500 transition">
+                    </div>
+                    
+                    <div class="mb-4">
+                        <label class="block text-sm text-slate-500 mb-1 font-semibold">النوع</label>
+                        <select id="edit_tx_type" class="w-full bg-slate-50 text-slate-900 rounded-lg p-3 border border-slate-200 outline-none focus:border-blue-500 transition">
+                            <option value="expense">مصروف</option>
+                            <option value="income">إيراد</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-6">
+                        <label class="block text-sm text-slate-500 mb-1 font-semibold">التفاصيل / الوصف</label>
+                        <textarea id="edit_tx_desc" rows="3" class="w-full bg-slate-50 text-slate-900 rounded-lg p-3 border border-slate-200 outline-none focus:border-blue-500 transition"></textarea>
+                    </div>
+                    
+                    <div class="flex gap-3">
+                        <button type="submit" id="edit_tx_save_btn" class="flex-1 bg-blue-600 hover:bg-blue-700 text-slate-900 py-3 rounded-xl font-bold transition">حفظ التعديلات</button>
+                        <button type="button" onclick="document.getElementById('editTransactionModal').classList.add('hidden')" class="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-900 py-3 rounded-xl font-bold transition border border-slate-200">إلغاء</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Admin Dashboard Modal -->
+        <div id="admin_dashboard_modal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[60] hidden flex items-center justify-center p-4">
+            <div class="bg-white border border-slate-200 rounded-2xl p-6 w-full max-w-4xl max-h-[90vh] overflow-y-auto shadow-2xl relative" style="animation: fadeSlideUp 0.3s ease-out;">
+                <div class="flex justify-between items-center mb-6 border-b border-slate-200 pb-4">
+                    <h2 class="text-2xl font-bold text-purple-500 flex items-center gap-2">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                        لوحة الإدارة - إدارة الباقات
+                    </h2>
+                    <button onclick="closeAdminPanel()" class="text-slate-500 hover:text-slate-900 p-2">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <!-- Form -->
+                    <div class="md:col-span-1 bg-slate-100 p-4 rounded-xl border border-slate-200 h-max">
+                        <h3 class="text-lg font-bold text-slate-900 mb-4" id="plan_form_title">إضافة باقة جديدة</h3>
+                        <form id="plan_form" onsubmit="handleSavePlan(event)">
+                            <input type="hidden" id="plan_id">
+                            <div class="mb-3">
+                                <label class="block text-sm text-slate-500 mb-1">اسم الباقة</label>
+                                <input type="text" id="plan_name" required class="w-full bg-slate-50 text-slate-900 rounded-lg p-2 border border-slate-200 outline-none focus:border-purple-500">
+                            </div>
+                            <div class="mb-3">
+                                <label class="block text-sm text-slate-500 mb-1">السعر (SAR)</label>
+                                <input type="number" id="plan_price" step="0.01" required class="w-full bg-slate-50 text-slate-900 rounded-lg p-2 border border-slate-200 outline-none focus:border-purple-500">
+                            </div>
+                            <div class="mb-3">
+                                <label class="block text-sm text-slate-500 mb-1">الحد اليومي للرسائل (-1 للامحدود)</label>
+                                <input type="number" id="plan_limit" required class="w-full bg-slate-50 text-slate-900 rounded-lg p-2 border border-slate-200 outline-none focus:border-purple-500">
+                            </div>
+                            <div class="mb-4">
+                                <label class="block text-sm text-slate-500 mb-1">المميزات (اكتب كل ميزة في سطر)</label>
+                                <textarea id="plan_features" rows="4" class="w-full bg-slate-50 text-slate-900 rounded-lg p-2 border border-slate-200 outline-none focus:border-purple-500"></textarea>
+                            </div>
+                            <div class="flex gap-2">
+                                <button type="submit" class="flex-1 bg-purple-600 hover:bg-purple-700 text-slate-900 py-2 rounded-lg font-bold transition">حفظ</button>
+                                <button type="button" onclick="resetPlanForm()" class="flex-1 bg-slate-300 hover:bg-slate-400 text-slate-900 py-2 rounded-lg transition">إلغاء</button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Table -->
+                    <div class="md:col-span-2 overflow-x-auto">
+                        <table class="w-full text-right border-collapse">
+                            <thead>
+                                <tr class="bg-slate-100 border-b border-slate-200">
+                                    <th class="p-3 text-slate-600 font-semibold">الاسم</th>
+                                    <th class="p-3 text-slate-600 font-semibold">السعر</th>
+                                    <th class="p-3 text-slate-600 font-semibold">الحد</th>
+                                    <th class="p-3 text-slate-600 font-semibold">الإجراءات</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin_plans_table_body" class="text-slate-800 text-sm">
+                                <!-- Admin Plans injected here -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Rename Chat Modal -->
+    <div id="rename_chat_modal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 hidden flex-col justify-center items-center p-4">
+        <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 flex flex-col p-6 relative">
+            <h3 class="text-xl font-bold text-slate-900 mb-4">تعديل اسم المحادثة</h3>
+            <input type="text" id="rename_chat_input" class="w-full bg-slate-100 text-slate-900 rounded-lg p-3 border border-slate-200 outline-none focus:border-primary mb-4" placeholder="اسم المحادثة الجديد...">
+            <div class="flex gap-2 justify-end">
+                <button type="button" onclick="document.getElementById('rename_chat_modal').classList.add('hidden')" class="bg-slate-300 hover:bg-slate-400 text-slate-900 px-4 py-2 rounded-lg transition">إلغاء</button>
+                <button type="button" id="save_rename_chat_btn" class="bg-primary hover:bg-secondary text-white font-bold px-4 py-2 rounded-lg transition">حفظ التعديل</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Reports Archive Modal -->
+    <div id="reports_modal"
+        class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 hidden flex-col justify-center items-center p-4">
+        <div
+            class="bg-white w-full max-w-6xl max-h-[95vh] rounded-2xl shadow-2xl border border-slate-200 flex flex-col">
+            <!-- Modal Header -->
+            <div
+                class="p-4 sm:p-6 border-b border-slate-200 flex justify-between items-center bg-slate-100 rounded-t-2xl">
+                <h2 class="text-2xl font-bold text-primary flex items-center gap-2">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
+                        </path>
+                    </svg>
+                    أرشيف التقارير المالي الواسع
+                </h2>
+                <button onclick="document.getElementById('reports_modal').classList.add('hidden')"
+                    class="text-slate-500 hover:text-slate-900 bg-slate-100 p-2 rounded-full transition">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12">
+                        </path>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Forms Box -->
+            <div class="p-4 sm:p-6 border-b border-slate-200 bg-slate-100">
+                <form id="gen_report_form" class="grid grid-cols-1 sm:grid-cols-4 gap-4 items-end">
+                    <div>
+                        <label class="block text-sm text-slate-500 mb-1">من تاريخ</label>
+                        <input type="date" id="filter_start"
+                            class="w-full bg-white border border-gray-600 rounded text-slate-900 px-3 py-2 focus:border-primary focus:outline-none transition">
+                    </div>
+                    <div>
+                        <label class="block text-sm text-slate-500 mb-1">إلى تاريخ</label>
+                        <input type="date" id="filter_end"
+                            class="w-full bg-white border border-gray-600 rounded text-slate-900 px-3 py-2 focus:border-primary focus:outline-none transition">
+                    </div>
+                    <div>
+                        <label class="block text-sm text-slate-500 mb-1">التصنيف</label>
+                        <select id="filter_category"
+                            class="w-full bg-white border border-gray-600 rounded text-slate-900 px-3 py-2 focus:border-primary focus:outline-none transition">
+                            <option value="all">الكل</option>
+                        </select>
+                    </div>
+                    <div>
+                        <button type="submit"
+                            class="w-full bg-primary hover:bg-emerald-600 text-white font-bold px-4 py-2 rounded transition flex justify-center items-center gap-2">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
+                                </path>
+                            </svg>
+                            إصدار تقرير جديد
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Table Output Area -->
+            <div class="p-4 sm:p-6 flex-1 overflow-y-auto bg-white" id="modal_report_area" style="min-height: 250px;">
+                <!-- Wrapper for Document Exports -->
+                <div id="exportable_report_wrapper" dir="rtl"
+                    class="bg-[#0f0f0f] p-8 rounded-xl hidden border border-slate-200 w-full mb-8"
+                    style="background-color: #0f0f0f;">
+                    <h3 id="report_header_title" class="text-center text-xl text-primary font-bold mb-8">تقرير مالي</h3>
+
+                    <div class="overflow-x-auto w-full">
+                        <table class="w-full text-right text-sm border-collapse table-auto" id="archive_table">
+                            <thead>
+                                <tr class="border-b-[3px] border-gray-600 text-slate-600">
+                                    <th class="p-4 bg-slate-100">التصنيف</th>
+                                    <th class="p-4 bg-slate-100">التاريخ والوقت</th>
+                                    <th class="p-4 bg-slate-100 w-1/3">التفاصيل</th>
+                                    <th class="p-4 bg-slate-100">القيمة</th>
+                                    <th class="p-4 bg-slate-100">الإجمالي التراكمي</th>
+                                </tr>
+                            </thead>
+                            <tbody id="archive_table_body">
+                            </tbody>
+                            <tfoot class="border-t-[3px] border-primary font-bold">
+                                <tr>
+                                    <td colspan="4" class="p-4 text-left border-darker bg-slate-100">صافي الإجمالي النهائي:
+                                    </td>
+                                    <td id="archive_net_total"
+                                        class="p-4 text-xl border-darker bg-slate-100 tracking-wider" dir="ltr">0.00 رس
+                                    </td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                    <div class="mt-8 text-center text-xs text-slate-400 font-bold border-t border-slate-200 pt-6">
+                        تم إعداد هذا التقرير آلياً بواسطة نظام "مُدبِّر" - بتاريخ: <span id="generation_timestamp"
+                            dir="ltr"></span>
+                    </div>
+                </div>
+
+                <div id="empty_placeholder"
+                    class="h-full flex flex-col items-center justify-center text-slate-400 opacity-50 mt-10">
+                    <svg class="w-20 h-20 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                            d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 002 2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10">
+                        </path>
+                    </svg>
+                    <p class="text-xl">استخدم الحقول بالأعلى للفلترة ثم اضغط للتوليد</p>
+                </div>
+            </div>
+
+            <!-- Modal Footer -->
+            <div class="p-4 border-t border-slate-200 bg-[#121212] flex justify-end gap-3 sm:gap-4 flex-wrap">
+                <button id="download_excel_btn" onclick="exportArchiveExcel()"
+                    class="bg-[#107c41] hover:bg-[#0b5e32] text-slate-900 px-6 py-2 rounded-lg font-bold transition flex items-center gap-2 disabled:opacity-50"
+                    disabled>
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                        xmlns="http://www.w3.org/2000/svg">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M12 10v6m0 0l-3-3m3 3l3-3M3 17V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z">
+                        </path>
+                    </svg>
+                    تصدير Excel 📊
+                </button>
+
+                <button id="download_pdf_btn" onclick="exportArchivePDF()"
+                    class="bg-[#e11d48] hover:bg-[#be123c] text-slate-900 px-6 py-2 rounded-lg font-bold transition flex items-center gap-2 disabled:opacity-50"
+                    disabled>
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z">
+                        </path>
+                    </svg>
+                    طباعة / PDF
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hidden Print/Export Layout FOR HTML2PDF -->
+    <div id="print_template_container" style="display: none;">
+        <div id="bank_report_layout" dir="rtl"
+            style="font-family: 'Cairo', sans-serif; background: #ffffff !important; color: #000000 !important; padding: 40px; margin: 0; width: 100%; box-sizing: border-box;">
+            <!-- Bank Header Style -->
+            <div style="border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 20px; text-align: center;">
+                <h1 style="font-size: 24px; font-weight: bold; margin: 0 0 5px 0;">مؤسسة مُدبِّر للأنظمة المحاسبية</h1>
+                <h2 id="bank_report_title" style="font-size: 16px; margin: 0; color: #333;">كشف حساب مالي</h2>
+            </div>
+
+            <table style="width: 100%; border-collapse: collapse; font-size: 14px; text-align: right;">
+                <thead>
+                    <tr style="background-color: #f5f5f5;">
+                        <th style="padding: 10px; border: 1px solid #ddd; font-weight: bold;">التصنيف</th>
+                        <th style="padding: 10px; border: 1px solid #ddd; font-weight: bold;">التاريخ</th>
+                        <th style="padding: 10px; border: 1px solid #ddd; font-weight: bold;">التفاصيل</th>
+                        <th style="padding: 10px; border: 1px solid #ddd; font-weight: bold;">القيمة (SAR)</th>
+                        <th style="padding: 10px; border: 1px solid #ddd; font-weight: bold;">الإجمالي</th>
+                    </tr>
+                </thead>
+                <tbody id="bank_report_body">
+                </tbody>
+                <tfoot>
+                    <tr style="background-color: #f5f5f5;">
+                        <td colspan="4"
+                            style="padding: 10px; border: 1px solid #ddd; font-weight: bold; text-align: left;">الصافي
+                            الإجمالي:</td>
+                        <td id="bank_report_total"
+                            style="padding: 10px; border: 1px solid #ddd; font-weight: bold; font-size: 16px;"
+                            dir="ltr">0.00</td>
+                    </tr>
+                </tfoot>
+            </table>
+
+            <div
+                style="margin-top: 30px; border-top: 1px solid #ccc; padding-top: 10px; font-size: 12px; color: #555; text-align: center;">
+                صدر آلياً بواسطة تطبيق مُدبِّر المالي - بتاريخ: <span id="bank_report_timestamp" dir="ltr"></span>
+            </div>
+        </div>
+    </div>
+
+    </div><!-- END dashboard_container -->
+
+    <!-- State Data Injection -->
+    <script>
+        window.appData = {
+            transactions: {{ transactions | tojson | safe }}
+        };
+    </script>
+    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+</body>
+
+</html>
